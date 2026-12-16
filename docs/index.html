@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YT Saver – stahuj a poslouchej YouTube offline</title>
+<meta name="description" content="Android aplikace pro stažení zvuku a videa z YouTube do telefonu a přehrávání na pozadí.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48' fill='%231DB954'/%3E%3Cpath d='M50 24v40M32 48l18 18 18-18M30 76h40' stroke='white' stroke-width='9' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root { --bg:#121212; --s1:#181818; --s2:#282828; --green:#1DB954; --text:#fff; --muted:#B3B3B3; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height:1.5; }
+  .hero { background: linear-gradient(180deg, #1f5c38 0%, var(--bg) 100%); padding: 72px 24px 48px; text-align:center; }
+  .logo { width:96px; height:96px; }
+  h1 { font-size: clamp(2.4rem, 6vw, 4rem); font-weight:900; margin:16px 0 8px; letter-spacing:-0.04em; }
+  .tag { color:var(--muted); font-size:1.15rem; max-width:560px; margin:0 auto 32px; }
+  .btn { display:inline-block; background:var(--green); color:#000; font-weight:700; text-decoration:none;
+         padding:16px 36px; border-radius:999px; font-size:1.05rem; transition: transform .1s, background .1s; }
+  .btn:hover { transform: scale(1.04); background:#1ed760; }
+  .meta { color:var(--muted); font-size:.85rem; margin-top:12px; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px; }
+  h2 { font-size:1.6rem; font-weight:800; margin:40px 0 16px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:16px; }
+  .card { background:var(--s1); border-radius:8px; padding:20px; transition: background .2s; }
+  .card:hover { background:var(--s2); }
+  .card h3 { margin:12px 0 6px; font-size:1.05rem; }
+  .card p { margin:0; color:var(--muted); font-size:.95rem; }
+  .ic { width:48px; height:48px; border-radius:6px; background:var(--s2); display:grid; place-items:center; }
+  .card:hover .ic { background:var(--green); }
+  .card:hover .ic svg { stroke:#000; }
+  .ic svg { width:26px; height:26px; stroke:var(--green); fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  ol { background:var(--s1); border-radius:8px; padding:20px 20px 20px 44px; margin:0; }
+  ol li { margin:6px 0; }
+  ol li::marker { color:var(--green); font-weight:700; }
+  code { background:var(--s2); padding:2px 6px; border-radius:4px; font-size:.9em; }
+  .note { color:var(--muted); font-size:.9rem; margin-top:12px; }
+  a { color:var(--green); }
+  footer { color:var(--muted); font-size:.85rem; text-align:center; padding:48px 24px; }
+</style>
+</head>
+<body>
+<header class="hero">
+  <svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="48" fill="#1DB954"/>
+    <path d="M50 24v40M32 48l18 18 18-18M30 76h40" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <h1>YT Saver</h1>
+  <p class="tag">Stáhni si zvuk nebo video z YouTube do telefonu a poslouchej ho offline na pozadí, jako na Spotify.</p>
+  <a class="btn" href="https://github.com/janhorak58/ytsaver/releases/latest/download/ytsaver.apk">Stáhnout APK</a>
+  <p class="meta">Android 10+ · 64bitový ARM · ~92 MB · <a href="https://github.com/janhorak58/ytsaver">zdrojový kód</a></p>
+</header>
+
+<main>
+  <h2>Co umí</h2>
+  <div class="grid">
+    <div class="card">
+      <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></div>
+      <h3>Stahování</h3>
+      <p>Sdílej odkaz z aplikace YouTube nebo ho vlož. Audio jako M4A, video jako MP4 do 1080p.</p>
+    </div>
+    <div class="card">
+      <div class="ic"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+      <h3>Přehrávání na pozadí</h3>
+      <p>Hraje se zhasnutým displejem. Ovládání z notifikace, zamykací obrazovky i sluchátek.</p>
+    </div>
+    <div class="card">
+      <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>
+      <h3>Knihovna</h3>
+      <p>Skladby a videa s obaly, fronta, náhodné pořadí a opakování.</p>
+    </div>
+    <div class="card">
+      <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></svg></div>
+      <h3>Aktualizace yt-dlp</h3>
+      <p>Jedním klepnutím v Nastavení, když YouTube něco změní.</p>
+    </div>
+  </div>
+
+  <h2>Instalace</h2>
+  <ol>
+    <li>Na telefonu klepni na <strong>Stáhnout APK</strong> výše.</li>
+    <li>Otevři stažený soubor a povol instalaci z neznámých zdrojů.</li>
+    <li>V aplikaci otevři <strong>Nastavení</strong> a klepni na <strong>Aktualizovat yt-dlp</strong>.</li>
+    <li>Povol notifikace a přístup ke zvuku a videím.</li>
+  </ol>
+  <p class="note">Přes USB: <code>adb install -r ytsaver.apk</code>. Soubory se ukládají do <code>Music/YouTube</code> a <code>Movies/YouTube</code>.</p>
+</main>
+
+<footer>Osobní projekt, není v Obchodě Play. Stahuj jen obsah, ke kterému máš práva.</footer>
+</body>
+</html>

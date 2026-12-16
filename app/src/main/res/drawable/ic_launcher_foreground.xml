@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Green circle inside the 66dp safe zone. -->
+    <path
+        android:fillColor="#1DB954"
+        android:pathData="M54,21a33,33 0,1 1,0 66a33,33 0,1 1,0 -66z" />
+    <!-- White down arrow with a baseline. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M49,36h10v17h9l-14,15 -14,-15h9zM40,71h28v5h-28z" />
+</vector>
