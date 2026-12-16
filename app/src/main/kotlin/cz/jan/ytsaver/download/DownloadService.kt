@@ -59,6 +59,11 @@ class DownloadService : Service() {
     @Volatile private var stopped = false
     private lateinit var notifications: NotificationManager
     private var lastNotifyAt = 0L
+    /**
+     * The start id current when YouTube blocked the IP address, else 0. The rest of the queue
+     * then waits instead of failing too, unless a newer start request (a new download) arrives.
+     */
+    @Volatile private var blockedStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -129,6 +134,11 @@ class DownloadService : Service() {
             // Read the start id before looking at the queue: a request that adds a job after
             // the check has a newer id, so stopSelfResult() then keeps the service alive.
             val startId = lastStartId
+            if (blockedStartId != 0) {
+                val blockedAt = blockedStartId
+                blockedStartId = 0
+                if (stopSelfResult(blockedAt)) return
+            }
             val job = Downloads.takeNext()
             if (job == null) {
                 if (stopSelfResult(startId)) return
@@ -136,6 +146,8 @@ class DownloadService : Service() {
                 continue
             }
             process(job)
+            // YouTube's advice: a pause between downloads keeps a queue under its rate limit.
+            if (blockedStartId == 0 && Downloads.state.value.queued.isNotEmpty()) delay(PAUSE_BETWEEN_JOBS_MS)
         }
     }
 
@@ -261,7 +273,15 @@ class DownloadService : Service() {
             job.id, title, job.kind, Outcome.FAILED, failure.message, failure.details,
             suggestUpdate = failure.category == FailureCategory.OUTDATED,
         )
-        if (Downloads.finish(job.id, item)) notifyResult(job.id, "Chyba stahování: $title", failure.message)
+        if (!Downloads.finish(job.id, item)) return
+        var text = failure.message
+        if (failure.category == FailureCategory.BOT_CHECK) {
+            blockedStartId = lastStartId
+            blockedUntil = SystemClock.elapsedRealtime() + BLOCK_COOLDOWN_MS
+            val rest = Downloads.state.value.queued.size
+            if (rest > 0) text += " Fronta ($rest) čeká, pokračuje dalším stažením nebo po otevření aplikace za 15 min."
+        }
+        notifyResult(job.id, "Chyba stahování: $title", text)
     }
 
     /** Waits up to [NETWORK_WAIT_MS] for a default network; false on timeout or cancel. */
@@ -416,6 +436,8 @@ class DownloadService : Service() {
         private const val MAX_NETWORK_RETRIES = 3
         private const val NETWORK_WAIT_MS = 10 * 60 * 1000L
         private const val NETWORK_RETRY_DELAY_MS = 5_000L
+        private const val PAUSE_BETWEEN_JOBS_MS = 5_000L
+        private const val BLOCK_COOLDOWN_MS = 15 * 60 * 1000L
         private const val OUTPUT_NAME = "media"
         private const val TITLE_FILE = "title.txt"
         private const val FILTERED = "does not pass filter"
@@ -427,6 +449,9 @@ class DownloadService : Service() {
         /** True between onCreate and onDestroy of the service in this process. */
         @Volatile var running = false
             private set
+
+        /** elapsedRealtime before which the queue is not resumed automatically after a block. */
+        @Volatile private var blockedUntil = 0L
 
         /** Guarded by the companion's monitor (@Synchronized). */
         private var cleanedUp = false
@@ -447,7 +472,7 @@ class DownloadService : Service() {
          * Call only while the app is in the foreground.
          */
         fun resumePending(context: Context) {
-            if (running || Downloads.state.value.queued.isEmpty()) return
+            if (running || Downloads.state.value.queued.isEmpty() || SystemClock.elapsedRealtime() < blockedUntil) return
             ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
         }
 

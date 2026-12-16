@@ -21,7 +21,12 @@ object DownloadErrors {
     /** Ordered: the first matching rule wins, so specific causes come before generic ones. */
     private val RULES: List<Triple<FailureCategory, String, Regex>> = listOf(
         rule(FailureCategory.AGE, "Video je omezené věkem", "confirm your age|age[- ]restricted|inappropriate for some users"),
-        rule(FailureCategory.BOT_CHECK, "YouTube vyžaduje ověření, zkus to později", "not a bot|confirm you.re not a robot"),
+        // Before NETWORK: a retry would only prolong YouTube's block of the IP address.
+        rule(
+            FailureCategory.BOT_CHECK, BLOCKED_MESSAGE,
+            "not a bot|confirm you.re not a robot|HTTP Error 429|Too Many Requests|rate.?limited|" +
+                "content isn.t available, try again later",
+        ),
         rule(FailureCategory.PRIVATE, "Video je soukromé", "Private video|video is private"),
         rule(FailureCategory.MEMBERS, "Video je jen pro členy kanálu", "members[- ]only|Join this channel"),
         rule(FailureCategory.GEO, "Video není ve tvé zemi dostupné", "not available (in|from) your (country|location)|geo.?restrict"),
@@ -48,6 +53,8 @@ object DownloadErrors {
     )
 
     const val LIVE_MESSAGE = "Živé přenosy nelze stáhnout – zkus to po skončení vysílání"
+    const val BLOCKED_MESSAGE =
+        "YouTube dočasně blokuje stahování z této sítě. Přepni Wi-Fi ↔ mobilní data, nebo to zkus asi za hodinu."
 
     fun classify(e: Throwable): DownloadFailure {
         val chain = generateSequence(e) { it.cause }.toList()
