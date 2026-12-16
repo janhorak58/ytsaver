@@ -29,7 +29,9 @@ a přehrává uložené soubory na pozadí, podobně jako Spotify.
   s posuvníkem, předchozí/další, náhodně a opakováním. Hraje dál i se zhasnutou obrazovkou
   nebo v jiné aplikaci a ovládá se z notifikace, zamykací obrazovky i sluchátek.
   Video je vidět, když je aplikace otevřená; na pozadí z něj hraje jen zvuk.
-- **Nastavení** – aktualizace yt-dlp a jeho verze.
+- **Nastavení** – aktualizace aplikace z GitHub Releases (sama zkontroluje novou verzi,
+  stáhne APK a otevře instalaci; poprvé je potřeba povolit instalaci z této aplikace)
+  a aktualizace yt-dlp.
 
 ## Po instalaci nejdřív
 

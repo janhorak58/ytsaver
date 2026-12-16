@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -25,6 +26,12 @@ import cz.jan.ytsaver.MainViewModel
 @Composable
 fun SettingsScreen(vm: MainViewModel) {
     val ytDlp by vm.ytDlp.collectAsState()
+    val appUpdate by vm.appUpdate.collectAsState()
+    // One check per process: on the first visit to Settings.
+    LaunchedEffect(Unit) {
+        val s = vm.appUpdate.value
+        if (!s.busy && s.available == null && s.message == null) vm.checkAppUpdate()
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -32,6 +39,29 @@ fun SettingsScreen(vm: MainViewModel) {
     ) {
         ScreenTitle("Nastavení")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Section("Aplikace") {
+                Text("Verze: ${vm.appVersion}", style = MaterialTheme.typography.bodyLarge)
+                val available = appUpdate.available
+                val progress = appUpdate.progress
+                GreenButton(
+                    text = when {
+                        progress != null -> "Stahuji… ${(progress * 100).toInt()} %"
+                        appUpdate.checking -> "Hledám aktualizace…"
+                        available != null ->
+                            "Aktualizovat na ${available.version} (${available.size / 1_000_000} MB)"
+                        else -> "Zkontrolovat aktualizace"
+                    },
+                    enabled = !appUpdate.busy,
+                    onClick = if (available != null) vm::installAppUpdate else vm::checkAppUpdate,
+                )
+                appUpdate.message?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (appUpdate.failed) Spot.Error else Spot.TextSecondary,
+                    )
+                }
+            }
             Section("yt-dlp") {
                 Text(
                     "Verze: ${ytDlp.version ?: "zjišťuji…"}",
@@ -44,22 +74,11 @@ fun SettingsScreen(vm: MainViewModel) {
                     style = MaterialTheme.typography.bodySmall,
                     color = Spot.TextSecondary,
                 )
-                Button(
-                    onClick = vm::updateYtDlp,
+                GreenButton(
+                    text = if (ytDlp.updating) "Aktualizuji…" else "Aktualizovat yt-dlp",
                     enabled = !ytDlp.updating,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Spot.Green,
-                        contentColor = Color.Black,
-                        disabledContainerColor = Spot.SurfaceHigh,
-                        disabledContentColor = Spot.TextSecondary,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                ) {
-                    Text(if (ytDlp.updating) "Aktualizuji…" else "Aktualizovat yt-dlp")
-                }
+                    onClick = vm::updateYtDlp,
+                )
                 ytDlp.message?.let {
                     Text(
                         it,
@@ -73,6 +92,26 @@ fun SettingsScreen(vm: MainViewModel) {
                 Text("Video (MP4, H.264, max. 1080p): Movies/YouTube", style = MaterialTheme.typography.bodyMedium)
             }
         }
+    }
+}
+
+@Composable
+private fun GreenButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Spot.Green,
+            contentColor = Color.Black,
+            disabledContainerColor = Spot.SurfaceHigh,
+            disabledContentColor = Spot.TextSecondary,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp),
+    ) {
+        Text(text)
     }
 }
 

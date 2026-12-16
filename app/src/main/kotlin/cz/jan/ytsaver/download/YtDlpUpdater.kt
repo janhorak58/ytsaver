@@ -177,7 +177,8 @@ object YtDlpUpdater {
         }
     }
 
-    private fun describeFailure(e: Throwable): String {
+    /** A short Czech reason for a failed GitHub request. */
+    internal fun describeFailure(e: Throwable): String {
         val root = generateSequence(e) { it.cause }.last()
         val text = generateSequence(e) { it.cause }.mapNotNull { it.message }.joinToString(" ")
         return when {

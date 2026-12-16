@@ -23,6 +23,8 @@ import cz.jan.ytsaver.player.PlayerConnection
 import cz.jan.ytsaver.search.DownloadTarget
 import cz.jan.ytsaver.search.SearchResult
 import cz.jan.ytsaver.search.YouTubeSearch
+import cz.jan.ytsaver.update.AppUpdateStatus
+import cz.jan.ytsaver.update.AppUpdater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,6 +49,10 @@ class MainViewModel(app: Application, handle: SavedStateHandle) : AndroidViewMod
 
     /** yt-dlp version and the result of the last (automatic or manual) update. */
     val ytDlp: StateFlow<YtDlpStatus> = YtDlpUpdater.state
+
+    /** The app's own update from GitHub Releases. */
+    val appUpdate: StateFlow<AppUpdateStatus> = AppUpdater.state
+    val appVersion: String = AppUpdater.installedVersionName(app)
 
     var audio by mutableStateOf<List<LibraryItem>>(emptyList())
         private set
@@ -140,6 +146,10 @@ class MainViewModel(app: Application, handle: SavedStateHandle) : AndroidViewMod
     fun updateYtDlp() {
         if (!ytDlp.value.updating) YtDlpUpdater.updateAsync(getApplication())
     }
+
+    fun checkAppUpdate() = AppUpdater.checkAsync(getApplication())
+
+    fun installAppUpdate() = AppUpdater.installAsync(getApplication())
 
     /** Reloads the library, showing covers as they are extracted; [showIndicator] for pull-to-refresh. */
     fun refreshLibrary(showIndicator: Boolean = false) {
