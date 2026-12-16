@@ -1,7 +1,10 @@
 package cz.jan.ytsaver.ui
 
 import android.content.ClipboardManager
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,13 +17,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,6 +39,11 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,12 +51,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.jan.ytsaver.MainViewModel
 import cz.jan.ytsaver.R
 import cz.jan.ytsaver.download.ActiveDownload
+import cz.jan.ytsaver.download.DownloadJob
 import cz.jan.ytsaver.download.FinishedDownload
 import cz.jan.ytsaver.download.MediaKind
+import cz.jan.ytsaver.download.Outcome
 import cz.jan.ytsaver.formatProgress
 
 @Composable
@@ -85,67 +102,123 @@ fun DownloadScreen(vm: MainViewModel) {
                 trailingIcon = {
                     TextButton(onClick = {
                         val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
-                        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)
+                        // Not coerceToText: for a content: URI item it reads the stream on the main thread.
+                        val item = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+                        val text = item?.text
+                            ?: item?.uri?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()
                         if (!text.isNullOrBlank()) vm.onSharedText(text.toString())
                     }) { Text("Vložit", color = Spot.Green) }
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Button(
-                onClick = { vm.download(MediaKind.AUDIO) },
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = Spot.Green, contentColor = Color.Black),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_music), contentDescription = null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Stáhnout audio")
-            }
-            OutlinedButton(
-                onClick = { vm.download(MediaKind.VIDEO) },
-                shape = CircleShape,
-                border = BorderStroke(1.dp, Spot.TextSecondary),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Spot.TextPrimary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_movie), contentDescription = null, Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Stáhnout video")
-            }
+            DownloadButtons(vm::download)
 
-            StatusCard(state.active, state.queued.size)
+            NotificationsBanner()
+
+            StatusCard(state.active, state.queued, onCancel = vm::cancelDownload)
 
             if (state.finished.isNotEmpty()) {
-                Text(
-                    "Hotovo v této relaci",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                state.finished.forEach { FinishedRow(it) }
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Poslední stahování",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = vm::clearFinishedDownloads) { Text("Vymazat", color = Spot.TextSecondary) }
+                }
+                state.finished.forEach { item ->
+                    key(item.jobId) { FinishedRow(item, onUpdateYtDlp = vm::updateYtDlp) }
+                }
             }
             Spacer(Modifier.height(16.dp))
         }
     }
 }
 
+/** Green "Stáhnout audio" pill above a white-outlined "Stáhnout video" pill. */
 @Composable
-private fun StatusCard(active: ActiveDownload?, queued: Int) {
+fun DownloadButtons(onDownload: (MediaKind) -> Unit) {
+    // Downloads are never blocked: a job queued during a yt-dlp update waits for it in the queue.
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button(
+            onClick = { onDownload(MediaKind.AUDIO) },
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = Spot.Green, contentColor = Color.Black),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_music), contentDescription = null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Stáhnout audio")
+        }
+        OutlinedButton(
+            onClick = { onDownload(MediaKind.VIDEO) },
+            shape = CircleShape,
+            border = BorderStroke(1.dp, Spot.TextSecondary),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Spot.TextPrimary),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_movie), contentDescription = null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Stáhnout video")
+        }
+    }
+}
+
+/**
+ * Shown while notifications are off: progress and results then appear only in this screen.
+ * Re-checked on every resume, so it disappears after the user enables them in Settings.
+ */
+@Composable
+private fun NotificationsBanner() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        enabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onPauseOrDispose { }
+    }
+    if (enabled) return
+    Surface(color = Spot.Surface, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Notifications, contentDescription = null, tint = Spot.TextSecondary)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                "Notifikace jsou vypnuté. Průběh a výsledek stahování uvidíš jen tady.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Spot.TextSecondary,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = {
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                )
+            }) { Text("Zapnout", color = Spot.Green) }
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(active: ActiveDownload?, queued: List<DownloadJob>, onCancel: (String) -> Unit) {
     Surface(color = Spot.Surface, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (active == null) {
                 Text("Nic se nestahuje", style = MaterialTheme.typography.bodyMedium, color = Spot.TextSecondary)
             } else {
-                Text(
-                    active.title ?: active.job.url,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        active.title ?: active.job.title ?: active.job.url,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { onCancel(active.job.id) }) { Text("Zrušit", color = Spot.TextPrimary) }
+                }
                 val progress = formatProgress(active.percent, active.etaSeconds)
                 Text(
                     if (progress.isEmpty()) active.phase else "${active.phase} · $progress",
@@ -167,30 +240,83 @@ private fun StatusCard(active: ActiveDownload?, queued: Int) {
                     )
                 }
             }
-            if (queued > 0) {
-                Text("Ve frontě: $queued", style = MaterialTheme.typography.bodySmall, color = Spot.TextSecondary)
+            if (queued.isNotEmpty()) {
+                Text("Ve frontě: ${queued.size}", style = MaterialTheme.typography.bodySmall, color = Spot.TextSecondary)
+                queued.forEach { job ->
+                    key(job.id) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${if (job.kind == MediaKind.AUDIO) "Audio" else "Video"} · ${job.title ?: job.url}",
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { onCancel(job.id) }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Odebrat z fronty", tint = Spot.TextSecondary)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+/** One result; a failed one expands on tap to show yt-dlp's raw error for reporting. */
 @Composable
-private fun FinishedRow(item: FinishedDownload) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun FinishedRow(item: FinishedDownload, onUpdateYtDlp: () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val details = item.details
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (details != null) Modifier.clickable { expanded = !expanded } else Modifier),
+    ) {
         Icon(
-            if (item.success) Icons.Filled.Check else Icons.Filled.Warning,
+            when (item.outcome) {
+                Outcome.SAVED -> Icons.Filled.Check
+                Outcome.FAILED -> Icons.Filled.Warning
+                Outcome.CANCELLED -> Icons.Filled.Close
+            },
             contentDescription = null,
-            tint = if (item.success) Spot.Green else Spot.Error,
+            tint = when (item.outcome) {
+                Outcome.SAVED -> Spot.Green
+                Outcome.FAILED -> Spot.Error
+                Outcome.CANCELLED -> Spot.TextSecondary
+            },
         )
         Spacer(Modifier.width(12.dp))
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 "${if (item.kind == MediaKind.AUDIO) "Audio" else "Video"} · ${item.message}",
                 style = MaterialTheme.typography.bodySmall,
                 color = Spot.TextSecondary,
-                maxLines = 3,
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
                 overflow = TextOverflow.Ellipsis,
+            )
+            if (expanded && details != null) {
+                SelectionContainer {
+                    Text(
+                        details,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Spot.TextSecondary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            if (item.suggestUpdate) {
+                TextButton(onClick = onUpdateYtDlp) { Text("Aktualizovat yt-dlp", color = Spot.Green) }
+            }
+        }
+        if (details != null) {
+            Icon(
+                Icons.Filled.Info,
+                contentDescription = if (expanded) "Skrýt podrobnosti" else "Podrobnosti",
+                tint = Spot.TextSecondary,
+                modifier = Modifier.size(18.dp),
             )
         }
     }

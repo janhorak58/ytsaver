@@ -8,6 +8,7 @@ import android.util.Log
 import android.util.LruCache
 import cz.jan.ytsaver.download.MediaKind
 import java.io.File
+import java.io.IOException
 
 /**
  * Cover images for library items: the embedded artwork (yt-dlp --embed-thumbnail) or, for
@@ -31,26 +32,45 @@ object Thumbnails {
     fun cached(context: Context, item: LibraryItem): File? =
         File(dir(context), base(item) + ".jpg").takeIf { it.isFile }
 
-    /** Returns the cached thumbnail, extracting it first if needed; null if the file has none. */
+    /**
+     * Returns the cached thumbnail, extracting it first if needed; null if the file has none or
+     * it cannot be stored now. Never throws: one bad file must not stop the library.
+     */
     fun ensure(context: Context, item: LibraryItem): File? {
-        val file = File(dir(context), base(item) + ".jpg")
+        val dir = dir(context)
+        val file = File(dir, base(item) + ".jpg")
         if (file.isFile) return file
-        val none = File(dir(context), base(item) + ".none")
+        val none = File(dir, base(item) + ".none")
         if (none.isFile) return null
         val bitmap = try {
             extract(context, item)
         } catch (e: Exception) {
+            // Unreadable or corrupt: remember that it has no cover.
             Log.w(TAG, "no thumbnail for ${item.uri}", e)
             null
-        }
-        if (bitmap == null) {
-            none.createNewFile()
+        } catch (e: Throwable) {
+            // OutOfMemoryError and the like: maybe next time.
+            Log.w(TAG, "thumbnail failed for ${item.uri}", e)
             return null
         }
+        if (bitmap == null) {
+            runCatching { none.createNewFile() }
+            return null
+        }
+        // Written aside and renamed, so a half-written or failed JPEG is never served.
         val tmp = File(file.path + ".tmp")
-        tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-        bitmap.recycle()
-        tmp.renameTo(file)
+        val ok = try {
+            tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        } catch (e: IOException) {
+            Log.w(TAG, "cannot store thumbnail for ${item.uri}", e)
+            false
+        } finally {
+            bitmap.recycle()
+        }
+        if (!ok || !tmp.renameTo(file)) {
+            tmp.delete()
+            return null
+        }
         return file
     }
 
@@ -68,7 +88,7 @@ object Thumbnails {
             }
             return null
         } finally {
-            retriever.release()
+            runCatching { retriever.release() }
         }
     }
 

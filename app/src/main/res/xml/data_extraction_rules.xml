@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ (allowBackup="false" covers Android 10-11). Some vendors' device-to-device
+     transfer ignores allowBackup, so exclude youtubedl-android's version prefs explicitly:
+     a copied dlpVersion would make the bundled, older yt-dlp look up to date. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="youtubedl-android.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="youtubedl-android.xml" />
+    </device-transfer>
+</data-extraction-rules>

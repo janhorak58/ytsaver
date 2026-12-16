@@ -1,5 +1,7 @@
 package cz.jan.ytsaver.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,32 +15,37 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import cz.jan.ytsaver.MainViewModel
 import cz.jan.ytsaver.R
 import cz.jan.ytsaver.download.MediaKind
 import cz.jan.ytsaver.formatMillis
 import cz.jan.ytsaver.library.LibraryItem
+import cz.jan.ytsaver.library.MediaAccess
 import cz.jan.ytsaver.player.PlayerState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,15 +56,32 @@ fun LibraryScreen(
     onPlay: (items: List<LibraryItem>, index: Int) -> Unit,
     onPlayAll: (items: List<LibraryItem>) -> Unit,
 ) {
+    // Saveable, and AppScreen keeps each tab's saveable state, so the filter and both scroll
+    // positions survive tab switches and the full player.
     var filter by rememberSaveable { mutableStateOf(MediaKind.AUDIO) }
+    val audioList = rememberLazyListState()
+    val videoList = rememberLazyListState()
     val items = if (filter == MediaKind.AUDIO) vm.audio else vm.video
+
+    val context = LocalContext.current
+    var partialVideo by remember { mutableStateOf(MediaAccess.isPartialVideo(context)) }
+    // Files can change while the app is away (deleted in a file manager, access changed in settings).
+    LifecycleResumeEffect(Unit) {
+        vm.refreshLibrary()
+        partialVideo = MediaAccess.isPartialVideo(context)
+        onPauseOrDispose { }
+    }
+    val pickVideos = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        partialVideo = MediaAccess.isPartialVideo(context)
+        vm.refreshLibrary()
+    }
 
     PullToRefreshBox(
         isRefreshing = vm.refreshing,
-        onRefresh = vm::refreshLibrary,
+        onRefresh = { vm.refreshLibrary(showIndicator = true) },
         modifier = Modifier.fillMaxSize(),
     ) {
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), state = if (filter == MediaKind.AUDIO) audioList else videoList) {
             item { ScreenTitle("Knihovna") }
             item {
                 Row(
@@ -67,8 +91,31 @@ fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    KindChip("Audio", filter == MediaKind.AUDIO) { filter = MediaKind.AUDIO }
-                    KindChip("Video", filter == MediaKind.VIDEO) { filter = MediaKind.VIDEO }
+                    PillChip("Audio", filter == MediaKind.AUDIO) { filter = MediaKind.AUDIO }
+                    PillChip("Video", filter == MediaKind.VIDEO) { filter = MediaKind.VIDEO }
+                }
+            }
+            if (filter == MediaKind.VIDEO && partialVideo) {
+                item {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Aplikace vidí jen vybraná videa.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Spot.TextSecondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = { pickVideos.launch(MediaAccess.videoPermissions()) },
+                            colors = ButtonDefaults.textButtonColors(contentColor = Spot.Green),
+                        ) {
+                            Text("Vybrat další videa")
+                        }
+                    }
                 }
             }
             item {
@@ -100,23 +147,6 @@ fun LibraryScreen(
             }
         }
     }
-}
-
-@Composable
-private fun KindChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        shape = CircleShape,
-        border = null,
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = Spot.SurfaceHigh,
-            labelColor = Spot.TextPrimary,
-            selectedContainerColor = Spot.Green,
-            selectedLabelColor = Color.Black,
-        ),
-    )
 }
 
 @Composable

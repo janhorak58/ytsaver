@@ -15,6 +15,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -22,6 +24,7 @@ import cz.jan.ytsaver.MainViewModel
 
 @Composable
 fun SettingsScreen(vm: MainViewModel) {
+    val ytDlp by vm.ytDlp.collectAsState()
     Column(
         Modifier
             .fillMaxSize()
@@ -31,18 +34,19 @@ fun SettingsScreen(vm: MainViewModel) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Section("yt-dlp") {
                 Text(
-                    "Verze: ${vm.ytDlpVersion ?: "přibalená s aplikací"}",
+                    "Verze: ${ytDlp.version ?: "zjišťuji…"}",
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Text(
                     "YouTube často mění web a starší yt-dlp pak přestane stahovat. " +
-                        "Po instalaci a vždy, když stahování selže, aktualizuj.",
+                        "Aplikace proto jednou denně sama hledá novou verzi a zkusí ji " +
+                        "i ve chvíli, kdy stahování selže kvůli zastaralému yt-dlp.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Spot.TextSecondary,
                 )
                 Button(
                     onClick = vm::updateYtDlp,
-                    enabled = !vm.updating,
+                    enabled = !ytDlp.updating,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Spot.Green,
@@ -54,13 +58,19 @@ fun SettingsScreen(vm: MainViewModel) {
                         .fillMaxWidth()
                         .height(48.dp),
                 ) {
-                    Text(if (vm.updating) "Aktualizuji…" else "Aktualizovat yt-dlp")
+                    Text(if (ytDlp.updating) "Aktualizuji…" else "Aktualizovat yt-dlp")
                 }
-                vm.updateMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                ytDlp.message?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (ytDlp.failed) Spot.Error else Spot.TextSecondary,
+                    )
+                }
             }
             Section("Ukládání") {
                 Text("Audio (M4A): Music/YouTube", style = MaterialTheme.typography.bodyMedium)
-                Text("Video (MP4, max. 1080p): Movies/YouTube", style = MaterialTheme.typography.bodyMedium)
+                Text("Video (MP4, H.264, max. 1080p): Movies/YouTube", style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

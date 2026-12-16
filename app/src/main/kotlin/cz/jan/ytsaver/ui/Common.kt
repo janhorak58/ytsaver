@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -47,6 +51,24 @@ fun ScreenTitle(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 16.dp),
+    )
+}
+
+/** Spotify-style pill toggle: green when selected, #282828 otherwise. */
+@Composable
+fun PillChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        shape = CircleShape,
+        border = null,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = Spot.SurfaceHigh,
+            labelColor = Spot.TextPrimary,
+            selectedContainerColor = Spot.Green,
+            selectedLabelColor = Color.Black,
+        ),
     )
 }
 
@@ -111,16 +133,4 @@ fun rememberPosition(player: Player, intervalMs: Long = 500): State<Long> {
         }
     }
     return position
-}
-
-fun togglePlayPause(player: Player, state: PlayerState) {
-    if (state.isPlaying) {
-        player.pause()
-        return
-    }
-    when (player.playbackState) {
-        Player.STATE_IDLE -> player.prepare()
-        Player.STATE_ENDED -> player.seekToDefaultPosition()
-    }
-    player.play()
 }

@@ -1,6 +1,7 @@
 package cz.jan.ytsaver.ui
 
 import android.graphics.Bitmap
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -32,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -52,6 +54,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.palette.graphics.Palette
@@ -59,6 +62,7 @@ import cz.jan.ytsaver.R
 import cz.jan.ytsaver.formatMillis
 import cz.jan.ytsaver.player.PlayerState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Spotify-like bar above the bottom navigation: cover, title, play/pause, thin progress line. */
@@ -97,10 +101,10 @@ fun MiniPlayer(player: Player, state: PlayerState, onOpen: () -> Unit) {
                         color = Spot.TextSecondary,
                     )
                 }
-                IconButton(onClick = { togglePlayPause(player, state) }) {
+                IconButton(onClick = { playPause(player) }) {
                     Icon(
-                        painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                        contentDescription = if (state.isPlaying) "Pozastavit" else "Přehrát",
+                        painterResource(if (state.showPlay) R.drawable.ic_play else R.drawable.ic_pause),
+                        contentDescription = if (state.showPlay) "Přehrát" else "Pozastavit",
                         tint = Spot.TextPrimary,
                     )
                 }
@@ -123,8 +127,9 @@ fun MiniPlayer(player: Player, state: PlayerState, onOpen: () -> Unit) {
     }
 }
 
+/** [onVideoShown] reports whether the video surface is on screen, so video is decoded only then. */
 @Composable
-fun PlayerScreen(player: Player, state: PlayerState, onClose: () -> Unit) {
+fun PlayerScreen(player: Player, state: PlayerState, onVideoShown: (Boolean) -> Unit, onClose: () -> Unit) {
     val artwork = rememberPlayerArtwork(state, maxPx = 1024)
     val tint = rememberArtworkColor(artwork)
     val top by animateColorAsState(tint, tween(600), label = "gradient")
@@ -164,6 +169,7 @@ fun PlayerScreen(player: Player, state: PlayerState, onClose: () -> Unit) {
             ) {
                 if (state.isVideo) {
                     VideoSurface(
+                        onVideoShown,
                         player,
                         Modifier
                             .fillMaxWidth()
@@ -222,12 +228,24 @@ private fun rememberArtworkColor(artwork: Bitmap?): Color {
 private fun SeekBar(player: Player, durationMs: Long) {
     val position by rememberPosition(player)
     var dragging by remember { mutableStateOf<Float?>(null) }
+    // The seek target, shown until the position poll has caught up with it.
+    var pendingSeek by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(pendingSeek) {
+        if (pendingSeek != null) {
+            delay(SEEK_SETTLE_MS)
+            pendingSeek = null
+        }
+    }
     val max = durationMs.coerceAtLeast(1).toFloat()
+    val shown = dragging ?: pendingSeek
     Slider(
-        value = dragging ?: position.toFloat().coerceIn(0f, max),
+        value = shown ?: position.toFloat().coerceIn(0f, max),
         onValueChange = { dragging = it },
         onValueChangeFinished = {
-            dragging?.let { player.seekTo(it.toLong()) }
+            dragging?.let {
+                player.seekTo(it.toLong())
+                pendingSeek = it
+            }
             dragging = null
         },
         valueRange = 0f..max,
@@ -240,7 +258,7 @@ private fun SeekBar(player: Player, durationMs: Long) {
         modifier = Modifier.fillMaxWidth(),
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(formatMillis(dragging?.toLong() ?: position), style = MaterialTheme.typography.bodySmall, color = Spot.TextSecondary)
+        Text(formatMillis(shown?.toLong() ?: position), style = MaterialTheme.typography.bodySmall, color = Spot.TextSecondary)
         Text(formatMillis(durationMs), style = MaterialTheme.typography.bodySmall, color = Spot.TextSecondary)
     }
 }
@@ -270,15 +288,15 @@ private fun Controls(player: Player, state: PlayerState) {
             )
         }
         IconButton(
-            onClick = { togglePlayPause(player, state) },
+            onClick = { playPause(player) },
             modifier = Modifier
                 .size(72.dp)
                 .clip(CircleShape)
                 .background(Spot.TextPrimary),
         ) {
             Icon(
-                painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                contentDescription = if (state.isPlaying) "Pozastavit" else "Přehrát",
+                painterResource(if (state.showPlay) R.drawable.ic_play else R.drawable.ic_pause),
+                contentDescription = if (state.showPlay) "Přehrát" else "Pozastavit",
                 tint = Color.Black,
                 modifier = Modifier.size(40.dp),
             )
@@ -307,15 +325,34 @@ private fun Controls(player: Player, state: PlayerState) {
     }
 }
 
+/** Matches the shown button: pauses while buffering too, prepares or restarts when needed. */
+@OptIn(UnstableApi::class)
+private fun playPause(player: Player) {
+    Util.handlePlayPauseButtonAction(player, /* playIfSuppressed = */ false)
+}
+
+/** Long enough for [rememberPosition]'s 500 ms poll to report the new position. */
+private const val SEEK_SETTLE_MS = 600L
+
 /**
  * Renders video only while the activity is started; on ON_STOP the surface is detached and
  * the session player keeps playing the audio in [cz.jan.ytsaver.player.PlaybackService].
+ * While composed it reports [onVideoShown] true, so the video track is decoded only here and
+ * not behind the mini player.
  */
 @OptIn(UnstableApi::class)
 @Composable
-private fun VideoSurface(player: Player, modifier: Modifier) {
+private fun VideoSurface(onVideoShown: (Boolean) -> Unit, player: Player, modifier: Modifier) {
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(Unit) {
+        onVideoShown(true)
+        onDispose {
+            // A recreated activity shows the surface again right away: no off/on blip.
+            if (activity?.isChangingConfigurations != true) onVideoShown(false)
+        }
+    }
     val view = remember {
         PlayerView(context).apply {
             useController = false
