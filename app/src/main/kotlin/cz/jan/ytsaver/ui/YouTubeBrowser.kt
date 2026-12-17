@@ -226,6 +226,9 @@ class BrowserState(private val activity: Activity, savedState: Bundle? = null) {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView() = WebView(activity).apply {
+        // AndroidView otherwise sets WRAP_CONTENT, for which WebView resolves CSS vh to 0: the
+        // EU cookie consent dialog (max-height: 80vh) then collapses and blocks the whole page.
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         setBackgroundColor(Spot.Background.toArgb())
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
